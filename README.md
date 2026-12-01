@@ -9,3 +9,6 @@ This repo contains a pipeline to process raw reads obtained from an Illumina S2 
 - "Analysis" To convert vector counts resulting from running the pipeline into a counts matrix and perform biostatistical analyses with R.
 
 Note: The pipeline needs to be run in an environment containing _umi_tools_, _samtools_, _bowtie_ & _fastp_.
+
+To build a micromamba environment with the tools needed to run this pipeline, run the following command on a terminal at the repository root:
+micromamba create -f environment.yml
