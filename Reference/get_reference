@@ -45,16 +45,32 @@ read -r -p "" DB
 # ------------------------------------------------------------------------
 case "$DB" in
     1)
-        get_miRBase
+        if [[ ! -f "hsa_mature_DNA_miRBase.fa" ]]; then
+            get_miRBase
+        else
+            echo "miRBase cached"
+        fi
         rename_ref "hsa_mature_DNA_miRBase.fa"
         ;;
     2)
-        get_miRGene
+        if [[ ! -f "hsa_mature_DNA_miRGeneDB.fa" ]]; then
+            get_miRGene
+        else
+            echo "miRGeneDB cached"
+        fi
         rename_ref "hsa_mature_DNA_miRGeneDB.fa"
         ;;
     *)
-        get_miRBase
-        get_miRGene
+        if [[ ! -f "hsa_mature_DNA_miRBase.fa" ]]; then    
+            get_miRBase
+        else
+            echo "miRBase cached"
+        fi
+        if [[ ! -f "hsa_mature_DNA_miRGeneDB.fa" ]]; then
+            get_miRGene
+        else
+            echo "miRGeneDB cached"
+        fi
         merge_ref "hsa_mature_DNA_miRBase.fa" "hsa_mature_DNA_miRGeneDB.fa"
         ;;
 esac
@@ -71,7 +87,11 @@ sed -i '/^>/s/_/-/g' hsa_mature_DNA.fa
 # ------------------------------------------------------------------------
 # Deduplication by name
 # ------------------------------------------------------------------------
-echo "The following miRNAs were deduplicated" > reference_log.txt
+echo "-- DEDUPLICATION SUMMARY: --" > reference_log.txt
+echo >> reference_log.txt
+echo >> reference_log.txt
+echo "Deduplication by sequenceID:" >> reference_log.txt
+echo "--------------------------------------------------------" >> reference_log.txt
 declare -A references=()
 count=0
 while IFS= read -r seqID; do
@@ -114,6 +134,9 @@ done > hsa_mature_DNA.fa
 # ------------------------------------------------------------------------
 # Deduplication by sequence
 # ------------------------------------------------------------------------
+echo >> reference_log.txt
+echo "Deduplication by sequence:" >> reference_log.txt
+echo "--------------------------------------------------------" >> reference_log.txt
 declare -A references=()
 count=0
 while IFS= read -r seqID; do
