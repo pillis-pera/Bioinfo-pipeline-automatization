@@ -1,23 +1,79 @@
 #!/bin/bash
+set -e
+# ------------------------------------------------------------------------
+# Functions to get references
+# ------------------------------------------------------------------------
+get_miRGene() {
+    echo "Getting reference file from MirGeneDB:"
+    curl -fL 'https://mirgenedb.org/fasta/hsa?mat=1' -o hsa_mature_RNA_miRGeneDB.fa
+    sed '/^>/! y/Uu/Tt/' hsa_mature_RNA_miRGeneDB.fa > hsa_mature_DNA_miRGeneDB.fa          #Turn U to Ts
+}
+
+get_miRBase() {
+    echo "Getting reference file from miRBase:"
+    curl -fL 'https://www.mirbase.org/download/mature.fa' -o mature_RNA_miRBase.fa
+    awk '/^>/ {keep = ($0 ~ /^>hsa-/)} keep' mature_RNA_miRBase.fa > hsa_mature_RNA_miRBase.fa
+    sed '/^>/! y/Uu/Tt/' hsa_mature_RNA_miRBase.fa > hsa_mature_DNA_miRBase.fa              #Turn U to Ts
+}
 
 # ------------------------------------------------------------------------
-# Get files from data bases and change RNA to DNA
+# Functions to handle reference names
 # ------------------------------------------------------------------------
-# echo "Getting reference file from MirGeneDB:"
-# curl -fL 'https://mirgenedb.org/fasta/hsa?mat=1' -o hsa_mature_RNA_miRGeneDB.fa
-# sed '/^>/! y/Uu/Tt/' hsa_mature_RNA_miRGeneDB.fa > hsa_mature_DNA_miRGeneDB.fa          #Turn U to Ts
+merge_ref() {
+    local miRBase="$1"
+    local miRGene="$2"
+    echo "Merging reference files"
+    cat "$miRBase" "$miRGene" > hsa_mature_DNA.fa
+}
 
-# echo "Getting reference file from miRBase:"
-curl -fL 'https://www.mirbase.org/download/mature.fa' -o mature_RNA_miRBase.fa
-awk '/^>/ {keep = ($0 ~ /^>hsa-/)} keep' mature_RNA_miRBase.fa > hsa_mature_RNA_miRBase.fa
-sed '/^>/! y/Uu/Tt/' hsa_mature_RNA_miRBase.fa > hsa_mature_DNA_miRBase.fa              #Turn U to Ts
+rename_ref() {
+    local file="$1"
+    cp "$file" hsa_mature_DNA.fa
+}
 
 # ------------------------------------------------------------------------
-# Merge databases files
+# Receive user input to determine reference origin
 # ------------------------------------------------------------------------
-# echo "Merging reference files"
-# cat hsa_mature_DNA_miRBase.fa hsa_mature_DNA_miRGeneDB_missing.fa > hsa_mature_DNA.fa
-cp hsa_mature_DNA_miRBase.fa hsa_mature_DNA.fa
+echo "Select a database to build the reference."
+echo "1. miRBase"
+echo "2. miRGeneDB"
+echo "Press Enter to use both databases."
+read -r -p "" DB
+
+# ------------------------------------------------------------------------
+# Call functions based on DB input
+# ------------------------------------------------------------------------
+case "$DB" in
+    1)
+        if [[ ! -f "hsa_mature_DNA_miRBase.fa" ]]; then
+            get_miRBase
+        else
+            echo "miRBase cached"
+        fi
+        rename_ref "hsa_mature_DNA_miRBase.fa"
+        ;;
+    2)
+        if [[ ! -f "hsa_mature_DNA_miRGeneDB.fa" ]]; then
+            get_miRGene
+        else
+            echo "miRGeneDB cached"
+        fi
+        rename_ref "hsa_mature_DNA_miRGeneDB.fa"
+        ;;
+    *)
+        if [[ ! -f "hsa_mature_DNA_miRBase.fa" ]]; then    
+            get_miRBase
+        else
+            echo "miRBase cached"
+        fi
+        if [[ ! -f "hsa_mature_DNA_miRGeneDB.fa" ]]; then
+            get_miRGene
+        else
+            echo "miRGeneDB cached"
+        fi
+        merge_ref "hsa_mature_DNA_miRBase.fa" "hsa_mature_DNA_miRGeneDB.fa"
+        ;;
+esac
 
 # ------------------------------------------------------------------------
 # Name harmonization
@@ -31,7 +87,11 @@ sed -i '/^>/s/_/-/g' hsa_mature_DNA.fa
 # ------------------------------------------------------------------------
 # Deduplication by name
 # ------------------------------------------------------------------------
-echo "The following miRNAs were deduplicated" > reference_log.txt
+echo "-- DEDUPLICATION SUMMARY: --" > reference_log.txt
+echo >> reference_log.txt
+echo >> reference_log.txt
+echo "Deduplication by sequenceID:" >> reference_log.txt
+echo "--------------------------------------------------------" >> reference_log.txt
 declare -A references=()
 count=0
 while IFS= read -r seqID; do
@@ -52,7 +112,7 @@ while IFS= read -r seqID; do
     else
         echo "$seqID"
         echo "${seq}" == "${references[$seqID]}"
-        echo "seqID is duplicated but sequences dont match"
+        echo "seqID is duplicated but sequences don't match"
         read -p $'Type the sequence you want to assign:\n' seq </dev/tty
         references["$seqID"]="$seq"
         echo >> reference_log.txt
@@ -74,6 +134,9 @@ done > hsa_mature_DNA.fa
 # ------------------------------------------------------------------------
 # Deduplication by sequence
 # ------------------------------------------------------------------------
+echo >> reference_log.txt
+echo "Deduplication by sequence:" >> reference_log.txt
+echo "--------------------------------------------------------" >> reference_log.txt
 declare -A references=()
 count=0
 while IFS= read -r seqID; do
@@ -83,7 +146,7 @@ while IFS= read -r seqID; do
         references["$seq"]="$seqID"
     else
         echo >> reference_log.txt
-        printf "\n${references[$seq]}\n${seq} had following ID added: \n$seqID" >> reference_log.txt
+        printf "\n${references[$seq]}\n${seq} had the following ID added: \n$seqID" >> reference_log.txt
         references["$seq"]+="|$seqID"
         ((count += 1))
     fi
@@ -110,7 +173,7 @@ case "$answer" in
         echo "Building..."
         ;;
     *)
-        echo "Ok I didnt want to build it either way >:("
+        echo "Ok I didn't want to build it either way >:("
         exit 0
         ;;
 esac
